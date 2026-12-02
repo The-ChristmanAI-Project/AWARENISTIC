@@ -8,6 +8,7 @@ Version: 1.0.0
 
 import logging
 import os
+import threading
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -22,6 +23,7 @@ logger = logging.getLogger(f"{BEING_NAME}.api")
 # this run only. Nothing writes them to disk. The port has a default so nothing has to be edited.
 HOST = "127.0.0.1"
 PORT = int(os.getenv("AWARENISTIC_PORT", "3600"))
+_KEY_LOCK = threading.Lock()
 _KEYS = {"twilio_account_sid": "", "twilio_auth_token": ""}
 
 app = FastAPI(title=BEING_NAME, version=get_identity()["version"])
@@ -71,15 +73,24 @@ def case(who: str) -> dict:
 @app.post("/keys")
 def keys(k: Keys) -> dict:
     """The box in the interface. In memory only; never echoed back, never written."""
-    _KEYS["twilio_account_sid"] = k.twilio_account_sid.strip()
-    _KEYS["twilio_auth_token"] = k.twilio_auth_token.strip()
-    return {"status": "alive", "message": "keys held in memory for this run",
-            "twilio_seated": bool(_KEYS["twilio_account_sid"] and _KEYS["twilio_auth_token"])}
+    sid = k.twilio_account_sid.strip()
+    token = k.twilio_auth_token.strip()
+    with _KEY_LOCK:
+        _KEYS["twilio_account_sid"] = sid
+        _KEYS["twilio_auth_token"] = token
+    return {
+        "status": "alive",
+        "message": "keys held in memory for this run",
+        "twilio_seated": bool(sid and token),
+    }
 
 
 @app.post("/check/phone")
 def phone(n: Number) -> dict:
-    return check_phone(n.number, _KEYS["twilio_account_sid"], _KEYS["twilio_auth_token"])
+    with _KEY_LOCK:
+        sid = _KEYS["twilio_account_sid"]
+        token = _KEYS["twilio_auth_token"]
+    return check_phone(n.number, sid, token)
 
 
 @app.post("/check/mail")

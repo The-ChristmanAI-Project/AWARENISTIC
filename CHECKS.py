@@ -25,6 +25,7 @@ FREE_MAIL = {
 }
 _PHONE = re.compile(r"(\+?\d[\d\s().-]{7,}\d)")
 _MAIL = re.compile(r"[^\s@<>\"']+@[^\s@<>\"']+\.[^\s@<>\"']+")
+_VALID_ADDR = re.compile(r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
 TIMEOUT = 10
 
 
@@ -54,13 +55,23 @@ def mails_in(text: str) -> list[str]:
 
 
 def _get_json(url: str, headers: dict | None = None) -> tuple[int, dict | None]:
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": f"{BEING_NAME}/1.0",
-                                               **(headers or {})})
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": f"{BEING_NAME}/1.0",
+            **(headers or {}),
+        },
+    )
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            return r.status, json.loads(r.read().decode("utf-8"))
+            raw = r.read().decode("utf-8", errors="replace")
+            return r.status, json.loads(raw)
     except urllib.error.HTTPError as e:
         return e.code, None
+    except json.JSONDecodeError as e:
+        logger.warning("[%s] invalid JSON from %s: %s", BEING_NAME, url, e)
+        return 0, None
     except Exception as e:  # noqa: BLE001 — reported, never hidden
         logger.warning("[%s] request failed for %s: %s", BEING_NAME, url, e)
         return 0, None
@@ -75,11 +86,16 @@ def check_phone(raw: str, account_sid: str, auth_token: str) -> dict:
     if not number:
         return {"ok": False, "number": raw, "lines": ["That is not a phone number I can read."]}
     if not account_sid or not auth_token:
-        return {"ok": False, "number": number,
-                "lines": ["Not checked. No Twilio key has been entered. Enter one and press again."]}
+        return {
+            "ok": False,
+            "number": number,
+            "lines": ["Not checked. No Twilio key has been entered. Enter one and press again."],
+        }
     e164 = number if number.startswith("+") else f"+1{number[1:] if number.startswith('1') else number}"
-    url = (f"https://lookups.twilio.com/v2/PhoneNumbers/{urllib.parse.quote(e164)}"
-           f"?Fields=line_type_intelligence")
+    url = (
+        f"https://lookups.twilio.com/v2/PhoneNumbers/{urllib.parse.quote(e164)}"
+        f"?Fields=line_type_intelligence"
+    )
     token = base64.b64encode(f"{account_sid}:{auth_token}".encode()).decode()
     status, body = _get_json(url, {"Authorization": f"Basic {token}"})
     if status in (401, 403):
@@ -96,8 +112,10 @@ def check_phone(raw: str, account_sid: str, auth_token: str) -> dict:
         "fixedVoip": "A VoIP line tied to an address, like a home internet phone.",
         "nonFixedVoip": "A VoIP line not tied to any address. Anyone anywhere can get one in a minute. "
                         "This is the kind scammers use.",
-        "personal": "A personal number.", "tollFree": "A toll-free number.",
-        "premium": "A premium-rate number.", "voicemail": "A voicemail-only number.",
+        "personal": "A personal number.",
+        "tollFree": "A toll-free number.",
+        "premium": "A premium-rate number.",
+        "voicemail": "A voicemail-only number.",
         "unknown": "Twilio could not tell what kind of line it is.",
     }
     lines = ["Twilio says this number is not valid." if body.get("valid") is False else "The number is real."]
@@ -109,13 +127,22 @@ def check_phone(raw: str, account_sid: str, auth_token: str) -> dict:
         lines.append(f"Carrier: {carrier}.")
     if ltype == "nonFixedVoip" and country == "US":
         lines.append("A US internet number is not a base overseas and is not a rig.")
-    return {"ok": True, "number": e164, "valid": body.get("valid"), "line_type": ltype,
-            "carrier": carrier, "country": country, "lines": lines}
+    return {
+        "ok": True,
+        "number": e164,
+        "valid": body.get("valid"),
+        "line_type": ltype,
+        "carrier": carrier,
+        "country": country,
+        "lines": lines,
+    }
 
 
 def _dns(name: str, rtype: str) -> dict | None:
-    status, body = _get_json(f"https://dns.google/resolve?name={urllib.parse.quote(name)}&type={rtype}",
-                             {"Accept": "application/dns-json"})
+    status, body = _get_json(
+        f"https://dns.google/resolve?name={urllib.parse.quote(name)}&type={rtype}",
+        {"Accept": "application/dns-json"},
+    )
     return body if status == 200 else None
 
 
@@ -132,10 +159,9 @@ def _registrable(domain: str) -> str:
 def check_mail(address: str) -> dict:
     """Public DNS and the domain registry (RDAP). No key. Says how old the domain is and whether it takes mail."""
     clean = (address or "").strip().lower()
-    at = clean.rfind("@")
-    if at < 1:
+    if not clean or not _VALID_ADDR.match(clean):
         return {"ok": False, "address": address, "domain": "", "lines": ["That is not a mail address I can read."]}
-    domain = clean[at + 1:]
+    _, domain = clean.split("@", 1)
     root = _registrable(domain)
     lines: list[str] = []
     dot_mil, free = domain.endswith(".mil"), domain in FREE_MAIL
@@ -155,18 +181,30 @@ def check_mail(address: str) -> dict:
     has_spf = None
     txt = _dns(domain, "TXT")
     if txt is not None and not free and not dot_mil:
-        has_spf = any(a.get("type") == 16 and "v=spf1" in a.get("data", "").lower() for a in txt.get("Answer", []) or [])
-        lines.append("It publishes an SPF record, so it says which servers may send as it." if has_spf
-                     else "No SPF record. Anyone can send mail that claims to be from it.")
+        has_spf = any(
+            a.get("type") == 16 and "v=spf1" in a.get("data", "").lower()
+            for a in txt.get("Answer", []) or []
+        )
+        lines.append(
+            "It publishes an SPF record, so it says which servers may send as it."
+            if has_spf
+            else "No SPF record. Anyone can send mail that claims to be from it."
+        )
 
     registered, age_days = None, None
     if not free and not dot_mil:
         tld = root.rsplit(".", 1)[-1]
-        rdap = (f"https://rdap.verisign.com/{tld}/v1/domain/{urllib.parse.quote(root)}" if tld in ("com", "net")
-                else f"https://rdap.org/domain/{urllib.parse.quote(root)}")
+        rdap = (
+            f"https://rdap.verisign.com/{tld}/v1/domain/{urllib.parse.quote(root)}"
+            if tld in ("com", "net")
+            else f"https://rdap.org/domain/{urllib.parse.quote(root)}"
+        )
         status, body = _get_json(rdap, {"Accept": "application/rdap+json"})
         if status == 200 and body:
-            reg = next((e.get("eventDate") for e in body.get("events", []) if e.get("eventAction") == "registration"), None)
+            reg = next(
+                (e.get("eventDate") for e in body.get("events", []) if e.get("eventAction") == "registration"),
+                None,
+            )
             if reg:
                 registered = reg[:10]
                 try:
@@ -186,5 +224,15 @@ def check_mail(address: str) -> dict:
         else:
             lines.append(f"The registry did not answer for {root}. HTTP {status}.")
 
-    return {"ok": True, "address": clean, "domain": domain, "takes_mail": takes_mail, "has_spf": has_spf,
-            "registered": registered, "age_days": age_days, "free_mail": free, "dot_mil": dot_mil, "lines": lines}
+    return {
+        "ok": True,
+        "address": clean,
+        "domain": domain,
+        "takes_mail": takes_mail,
+        "has_spf": has_spf,
+        "registered": registered,
+        "age_days": age_days,
+        "free_mail": free,
+        "dot_mil": dot_mil,
+        "lines": lines,
+    }

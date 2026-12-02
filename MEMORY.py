@@ -38,6 +38,8 @@ class BeingMemory:
         event["timestamp"] = datetime.now(timezone.utc).isoformat()
         try:
             self.short_term.append(event)
+            if self.ledger_path.parent and str(self.ledger_path.parent) not in ("", "."):
+                self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
             with self.ledger_path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(event, ensure_ascii=False) + "\n")
         except Exception as e:  # noqa: BLE001 — re-raised with context, never swallowed
@@ -73,8 +75,10 @@ class BeingMemory:
 
     def thread(self, who: str) -> list[dict]:
         """Every message on record from one stranger, oldest first."""
-        return sorted((e for e in self.recall(who) if e.get("who", "").lower() == who.lower()),
-                      key=lambda e: e.get("timestamp", ""))
+        return sorted(
+            (e for e in self.recall(who) if e.get("who", "").lower() == who.lower()),
+            key=lambda e: e.get("timestamp", ""),
+        )
 
     def forget_session(self) -> None:
         """Clear short-term memory completely. The ledger on disk is the person's and stays."""
