@@ -4,7 +4,17 @@ from CORE import AwarenisticCore
 from SAFETY import detect_crisis, level_of, read_signs
 
 
-def test_whatsapp_off_platform_and_military_persona_escalates():
+def test_whatsapp_and_snapchat_off_platform_pushes_are_detected():
+    wa_msg = "Let's move over to WhatsApp so we can talk privately."
+    sc_msg = "Add me on Snapchat instead, I don't stay on here long."
+
+    assert "off_platform" in {h["sign"] for h in read_signs(wa_msg)}
+    assert "off_platform" in {h["sign"] for h in read_signs(sc_msg)}
+    assert level_of({h["sign"] for h in read_signs(wa_msg)}) == "flag"
+    assert level_of({h["sign"] for h in read_signs(sc_msg)}) == "flag"
+
+
+def test_military_persona_plus_off_platform_or_leave_papers_escalates():
     msg = (
         "I am deployed overseas right now and can't video call, "
         "let's move to WhatsApp and I need help with leave papers today."
@@ -20,12 +30,12 @@ def test_multi_turn_thread_builds_case_for_same_sender(tmp_path: Path):
     ledger = tmp_path / "ledger.jsonl"
     core = AwarenisticCore(ledger_path=ledger)
 
-    first = core.process("Let's chat on WhatsApp instead, it's quieter there.", who="smith_whatsapp")
+    first = core.process("Let's chat on Snapchat instead, it's quieter there.", who="smith_sc")
     assert first["level"] == "flag"
 
     second = core.process(
         "I'm deployed on a mission and need to wire $500 for transfer fees right now.",
-        who="smith_whatsapp",
+        who="smith_sc",
     )
     assert second["level"] == "case"
     assert second["escalate"] is True

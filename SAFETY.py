@@ -31,7 +31,7 @@ SIGN_PATTERNS: dict[str, re.Pattern] = {
         r"cannot (leave|come home|travel)|can'?t (leave|come home|travel)|no (leave|vacation) (yet|until))\b"
     ),
     "off_platform": re.compile(
-        r"\b(whats ?app|telegram|signal app|hangouts|google chat|viber|kik|wechat|"
+        r"\b(whats ?app|snap ?chat|telegram|signal app|hangouts|google chat|viber|kik|wechat|"
         r"text me (at|on)|my (private|personal) (number|email)|delete (this|the) (app|account)|"
         r"not safe (here|on here)|install (this|the) (app|program)|anydesk|teamviewer|remote access)\b"
     ),
