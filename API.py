@@ -40,6 +40,11 @@ class Keys(BaseModel):
     twilio_auth_token: str = Field(default="", max_length=128)
 
 
+class Engagement(BaseModel):
+    tier: str = Field(min_length=1, max_length=32)
+    trusted_contact: str | None = Field(default=None, max_length=254)
+
+
 class Number(BaseModel):
     number: str = Field(min_length=8, max_length=32)
 
@@ -56,6 +61,20 @@ def health() -> dict:
 @app.get("/identity")
 def identity() -> dict:
     return get_identity()
+
+
+@app.get("/engagement")
+def get_engagement() -> dict:
+    return core.get_engagement()
+
+
+@app.post("/engagement")
+def set_engagement(e: Engagement) -> dict:
+    try:
+        state = core.set_engagement(e.tier, e.trusted_contact)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    return {"status": "alive", **state}
 
 
 @app.post("/message")

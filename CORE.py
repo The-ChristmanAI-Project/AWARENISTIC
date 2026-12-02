@@ -12,19 +12,44 @@ from pathlib import Path
 from SOUL import BEING_NAME, PRIMARY_POPULATION, get_identity, is_prohibited
 from MEMORY import BeingMemory
 from SAFETY import claims_military, crisis_response, detect_crisis, level_of, read_signs, validate_output
-from VOICE import build_card, card_text
+from VOICE import build_card, card_text, to_trusted
 from CHECKS import mails_in, phones_in
 
 logger = logging.getLogger(f"{BEING_NAME}.core")
+
+ENGAGEMENT_TIERS = ("passive", "active", "supervised")
 
 
 class AwarenisticCore:
     """One instance per protected person. Everything it knows is in its memory file, on their device."""
 
-    def __init__(self, ledger_path: Path | None = None):
+    def __init__(self, ledger_path: Path | None = None, engagement: str = "active", trusted_contact: str = ""):
         self.identity = get_identity()
         self.memory = BeingMemory(BEING_NAME, ledger_path)
-        logger.info("[%s] awake — %s", BEING_NAME, self.identity["purpose"])
+        self.engagement = "active"
+        self.trusted_contact = ""
+        self.set_engagement(engagement, trusted_contact)
+        logger.info("[%s] awake — %s (engagement=%s)", BEING_NAME, self.identity["purpose"], self.engagement)
+
+    def set_engagement(self, tier: str, trusted_contact: str | None = None) -> dict:
+        """
+        Explicit consent gate (Rule 12 / Rule 14): the person or chosen caregiver sets how much
+        supervision Awarenistic provides. Never sends anything automatically under any tier.
+        """
+        clean_tier = (tier or "").strip().lower()
+        if clean_tier not in ENGAGEMENT_TIERS:
+            raise ValueError(f"[{BEING_NAME}] engagement tier must be one of {ENGAGEMENT_TIERS}, got '{tier}'")
+        self.engagement = clean_tier
+        if trusted_contact is not None:
+            self.trusted_contact = trusted_contact.strip()
+        return self.get_engagement()
+
+    def get_engagement(self) -> dict:
+        return {
+            "tier": self.engagement,
+            "trusted_contact_set": bool(self.trusted_contact),
+            "auto_send": False,
+        }
 
     def process(self, text: str, who: str = "") -> dict:
         """
@@ -40,21 +65,32 @@ class AwarenisticCore:
         if detect_crisis(text):
             floor = crisis_response(BEING_NAME, PRIMARY_POPULATION)
             case = self.case_for(who)
-            return self._deliver({
-                "status": "crisis" if case["level"] == "case" else "flag",
-                "message": floor["message"] if case["level"] == "case" else case["card"]["means"][0],
-                "escalate": case["level"] == "case",
+            is_case = case["level"] == "case"
+            supervised_flag = self.engagement == "supervised" and case["level"] == "flag"
+            escalate = is_case or supervised_flag
+            review_before_reply = escalate or (self.engagement == "active" and is_case)
+            payload = {
+                "status": "crisis" if escalate else "flag",
+                "message": floor["message"] if escalate else case["card"]["means"][0],
+                "escalate": escalate,
+                "review_before_reply": review_before_reply,
+                "engagement": self.engagement,
                 "log": True,
                 "who": who,
                 "level": case["level"],
                 "card": case["card"],
                 "card_text": card_text(case["card"]),
-            })
+            }
+            if self.engagement in ("active", "supervised") and self.trusted_contact:
+                payload["trusted_draft"] = to_trusted(self.trusted_contact, case["card"], who)
+            return self._deliver(payload)
 
         case = self.case_for(who)
         return self._deliver({
             "status": "clear" if case["level"] == "clear" else "flag",
             "message": case["card"]["means"][0],
+            "review_before_reply": False,
+            "engagement": self.engagement,
             "who": who,
             "level": case["level"],
             "card": case["card"],

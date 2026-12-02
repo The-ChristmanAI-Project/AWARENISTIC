@@ -48,3 +48,33 @@ def test_everyday_message_without_scam_moves_is_clear(tmp_path: Path):
     res = core.process("Hey, running a few minutes late for lunch, see you soon.", who="friend_check")
     assert res["status"] == "clear"
     assert res["level"] == "clear"
+
+
+def test_engagement_tiers_control_supervision_without_auto_sending(tmp_path: Path):
+    ledger = tmp_path / "ledger.jsonl"
+    core = AwarenisticCore(ledger_path=ledger, engagement="passive", trusted_contact="6145550199")
+
+    passive_res = core.process("Let's move over to WhatsApp right now.", who="wa_push")
+    assert passive_res["engagement"] == "passive"
+    assert "trusted_draft" not in passive_res
+
+    core.set_engagement("supervised", trusted_contact="6145550199")
+    sup_res = core.process("Add me on Snapchat instead.", who="sc_push")
+    assert sup_res["engagement"] == "supervised"
+    assert sup_res["status"] == "crisis"
+    assert sup_res["escalate"] is True
+    assert sup_res["review_before_reply"] is True
+    assert sup_res["trusted_draft"]["ok"] is True
+    assert sup_res["trusted_draft"]["to"] == "6145550199"
+    assert core.get_engagement()["auto_send"] is False
+
+
+def test_tier_two_active_prepares_draft_without_forcing_single_flag_escalation(tmp_path: Path):
+    core = AwarenisticCore(ledger_path=tmp_path / "active.jsonl", engagement="active", trusted_contact="6145550188")
+    res = core.process("Let's chat on WhatsApp instead.", who="wa_active")
+    assert res["engagement"] == "active"
+    assert res["status"] == "flag"
+    assert res["escalate"] is False
+    assert res["review_before_reply"] is False
+    assert res["trusted_draft"]["ok"] is True
+    assert res["trusted_draft"]["to"] == "6145550188"
