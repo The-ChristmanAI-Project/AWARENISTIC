@@ -9,8 +9,10 @@ Version: 1.0.0
 import logging
 import os
 import threading
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from SOUL import BEING_NAME, get_identity
@@ -25,6 +27,11 @@ HOST = "127.0.0.1"
 PORT = int(os.getenv("AWARENISTIC_PORT", "3600"))
 _KEY_LOCK = threading.Lock()
 _KEYS = {"twilio_account_sid": "", "twilio_auth_token": ""}
+
+# Her face and her picture, read from beside her each time they are asked for.
+HERE = Path(__file__).resolve().parent
+FACE = HERE / "INTERFACE.html"
+PICTURE = HERE / "assets" / "awarenistic.png"
 
 app = FastAPI(title=BEING_NAME, version=get_identity()["version"])
 core = AwarenisticCore()
@@ -51,6 +58,18 @@ class Number(BaseModel):
 
 class Address(BaseModel):
     address: str = Field(min_length=3, max_length=254)
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def face() -> HTMLResponse:
+    """Her face: the page a browser gets at http://127.0.0.1:3600/, wired only to the routes below."""
+    return HTMLResponse(FACE.read_text(encoding="utf-8"))
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    """Her picture, as the browser's tab icon."""
+    return FileResponse(PICTURE, media_type="image/png")
 
 
 @app.get("/health")

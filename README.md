@@ -41,6 +41,7 @@ AWARENISTIC/
 ├── CHECKS.py         — Phone (Twilio, person's key) and mail (DNS + registry, no key).
 ├── CORE.py           — One message in, the whole thread read, the card out.
 ├── API.py            — The local door on 127.0.0.1:3600.
+├── INTERFACE.html    — Her face: the page at http://127.0.0.1:3600/, wired only to the door.
 ├── .gitignore
 ├── requirements.txt  — Pinned to what was actually installed.
 └── tests/            — test_soul, test_safety, test_memory, test_core, test_trusted, plus conftest.
@@ -81,6 +82,8 @@ curl http://127.0.0.1:3600/health
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | / | Her face in the browser: read a message, see the card, run the checks, name someone you trust, the Twilio key box |
+| GET | /favicon.ico | Her picture as the tab icon |
 | GET | /health | Alive check |
 | GET | /identity | Name, version, purpose, promise, population |
 | POST | /message | `{"text": "...", "who": "James"}` — reads one message, returns status, level, and the card |

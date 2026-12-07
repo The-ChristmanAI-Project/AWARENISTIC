@@ -75,3 +75,28 @@ def test_api_health_and_door(ledger, monkeypatch):
     assert c.post("/message", json={"text": ""}).status_code == 422
     assert c.post("/keys", json={"twilio_account_sid": "", "twilio_auth_token": ""}).json()["twilio_seated"] is False
     assert c.post("/check/phone", json={"number": "419-744-0419"}).json()["lines"][0].startswith("Not checked")
+
+
+def test_api_face_and_picture_are_served_and_wired(ledger, monkeypatch):
+    """A browser at 127.0.0.1:3600 gets her page and her picture, and every door the page calls exists."""
+    import importlib
+    import re
+    monkeypatch.setenv("AWARENISTIC_LEDGER", str(ledger))
+    import MEMORY, API  # noqa: E401
+    importlib.reload(MEMORY)
+    importlib.reload(API)
+    c = TestClient(API.app)
+
+    page = c.get("/")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert page.text == API.FACE.read_text(encoding="utf-8")
+
+    icon = c.get("/favicon.ico")
+    assert icon.status_code == 200 and icon.headers["content-type"] == "image/png"
+    assert icon.content == API.PICTURE.read_bytes()
+
+    called = set(re.findall(r'door\("(GET|POST)", "(/[a-z/]+)', page.text))
+    assert called, "the page calls no door at all"
+    served = {(m, r.path.split("{")[0]) for r in API.app.routes for m in getattr(r, "methods", ())}
+    for method, path in called:
+        assert (method, path) in served, f"the page calls {method} {path}, which her door does not serve"

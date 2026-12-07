@@ -1,0 +1,269 @@
+<!doctype html>
+<!--
+INTERFACE.html — AWARENISTIC
+Her face on the desk: served by API.py at http://127.0.0.1:3600/ and wired only to her own door.
+The card is laid out the way it was on the HONESTY desk (scam-card.tsx, 30 Sep 2026), where she was born.
+Author: Everett Christman / The Christman AI Project
+Cardinal Rules: All 15 apply. Rule 13 is gospel. Keys typed here go to POST /keys and live in her memory only.
+Version: 1.0.0
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Awarenistic</title>
+<link rel="icon" type="image/png" href="/favicon.ico">
+<style>
+  :root { --tiffany: #0ABAB5; --orange: #FF4500; --ink: #000; --paper: #fff; --soft: #f4fbfb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; }
+  header { display: flex; gap: 16px; align-items: center; border-bottom: 3px solid var(--tiffany); padding-bottom: 14px; }
+  header img { width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--tiffany); object-fit: cover; }
+  h1 { margin: 0; color: var(--tiffany); font-size: 30px; }
+  h2 { color: var(--tiffany); font-size: 20px; margin: 28px 0 8px; border-bottom: 1px solid var(--tiffany); padding-bottom: 4px; }
+  .label { display: block; color: var(--tiffany); font-size: 14px; text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 4px; }
+  input, textarea, select { width: 100%; font: inherit; padding: 10px 12px; border: 2px solid var(--tiffany); border-radius: 6px; background: var(--paper); color: var(--ink); }
+  textarea { min-height: 130px; resize: vertical; }
+  button, a.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; margin: 10px 8px 0 0; font: inherit; border-radius: 6px; border: 2px solid var(--tiffany); background: var(--tiffany); color: var(--ink); cursor: pointer; text-decoration: none; }
+  button.quiet, a.btn.quiet { background: var(--paper); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .card { margin-top: 18px; border: 2px solid var(--tiffany); border-radius: 8px; padding: 16px; background: var(--soft); }
+  .card.case { border-color: var(--orange); }
+  .top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .heading { font-size: 22px; font-weight: 600; margin: 0; }
+  .badge { border: 2px solid var(--tiffany); color: var(--tiffany); border-radius: 999px; padding: 2px 12px; font-size: 14px; white-space: nowrap; }
+  .card.case .badge { border-color: var(--orange); color: var(--orange); }
+  ul, ol { margin: 4px 0 0; padding-left: 22px; }
+  li.sub { list-style: none; margin-left: -6px; padding-left: 16px; border-left: 2px solid var(--tiffany); }
+  .checks li { font-family: ui-monospace, Menlo, monospace; font-size: 15px; }
+  .note { font-size: 15px; margin-top: 8px; }
+  .status { margin-top: 8px; font-size: 15px; }
+  .err { color: var(--orange); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/favicon.ico" alt="Awarenistic">
+    <div>
+      <h1>Awarenistic</h1>
+      <div id="promise"></div>
+      <div id="alive" class="status" role="status"></div>
+    </div>
+  </header>
+
+  <h2>What did they send you?</h2>
+  <form id="read-form">
+    <label class="label" for="who">Who sent it (their name, number or address)</label>
+    <input id="who" autocomplete="off" maxlength="200">
+    <label class="label" for="text">Their message, word for word</label>
+    <textarea id="text" maxlength="20000" required></textarea>
+    <button type="submit" id="read-btn">Read it</button>
+  </form>
+  <div id="read-error" class="status err" role="alert"></div>
+
+  <section id="card" class="card" hidden aria-live="polite">
+    <div class="top">
+      <div><span class="label">Awarenistic</span><p class="heading" id="card-heading"></p></div>
+      <span class="badge" id="card-badge"></span>
+    </div>
+    <span class="label">What it saw</span><ul id="card-saw"></ul>
+    <span class="label">What it means</span><ul id="card-means"></ul>
+    <div id="do-now-wrap"><span class="label">What to do now</span><ol id="card-do"></ol></div>
+    <div id="checks-wrap" hidden><span class="label">Checks run</span><ul id="card-checks" class="checks"></ul></div>
+    <div id="card-actions"></div>
+    <p class="note" id="share-note"></p>
+  </section>
+
+  <h2>Someone you trust</h2>
+  <form id="trust-form">
+    <label class="label" for="trusted">Their phone number or mail address</label>
+    <input id="trusted" autocomplete="off" maxlength="254">
+    <label class="label" for="tier">How closely she watches</label>
+    <select id="tier">
+      <option value="passive">Passive</option>
+      <option value="active">Active</option>
+      <option value="supervised">Supervised</option>
+    </select>
+    <button type="submit">Save</button>
+  </form>
+  <div id="trust-status" class="status" role="status"></div>
+
+  <h2>Twilio key, for checking a number</h2>
+  <form id="key-form">
+    <label class="label" for="sid">Account SID</label>
+    <input id="sid" autocomplete="off" maxlength="64">
+    <label class="label" for="token">Auth token</label>
+    <input id="token" type="password" autocomplete="off" maxlength="128">
+    <button type="submit">Hold it for this run</button>
+  </form>
+  <p class="note">She keeps it in memory while she runs. It is never written to a file and never shown back. When she stops, it is gone.</p>
+  <div id="key-status" class="status" role="status"></div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let current = null;      // the last /message answer
+let currentCase = null;  // the standing case for that stranger (/case/{who})
+let checks = [];
+
+async function door(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await r.json(); } catch (e) { data = null; }
+  if (!r.ok) {
+    const detail = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : "";
+    throw new Error(`${method} ${path} answered ${r.status}${detail ? ": " + detail : ""}`);
+  }
+  return data;
+}
+
+function fill(listId, lines, sub) {
+  const el = $(listId);
+  el.replaceChildren();
+  if (!lines.length) { const li = document.createElement("li"); li.textContent = "Nothing."; el.append(li); return; }
+  for (const line of lines) {
+    const li = document.createElement("li");
+    li.textContent = line.trim();
+    if (sub && line.startsWith("  ")) li.className = "sub";
+    el.append(li);
+  }
+}
+
+function button(label, quiet, onClick) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = label;
+  if (quiet) b.className = "quiet";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function link(label, href, external) {
+  const a = document.createElement("a");
+  a.className = "btn quiet"; a.textContent = label; a.href = href;
+  if (external) { a.target = "_blank"; a.rel = "noreferrer"; }
+  return a;
+}
+
+function cardText() {
+  const extra = checks.length ? "\n  Checks run:\n" + checks.map((c) => "    " + c).join("\n") : "";
+  return current.card_text + extra;
+}
+
+function render() {
+  const card = current.card;
+  const box = $("card");
+  box.hidden = false;
+  box.className = "card" + (current.level === "case" ? " case" : "");
+  $("card-heading").textContent = card.heading;
+  $("card-badge").textContent = { case: "may not exist", flag: "one thing to watch", clear: "nothing to flag" }[current.level] || current.level;
+  fill("card-saw", card.saw, false);
+  fill("card-means", card.means, true);
+  $("do-now-wrap").hidden = card.do_now.length === 0;
+  fill("card-do", card.do_now, false);
+  $("checks-wrap").hidden = checks.length === 0;
+  fill("card-checks", checks, false);
+
+  const actions = $("card-actions");
+  actions.replaceChildren();
+  if (currentCase && currentCase.phones.length) actions.append(button("Check the number", false, runPhone));
+  if (currentCase && currentCase.mails.length) actions.append(button("Check the address", false, runMail));
+  const draft = current.trusted_draft;
+  $("share-note").textContent = "";
+  if (draft && draft.ok) {
+    const body = encodeURIComponent(cardText());
+    const href = draft.kind === "mail"
+      ? `mailto:${encodeURIComponent(draft.to)}?subject=${encodeURIComponent(draft.subject)}&body=${body}`
+      : `sms:${draft.to}?&body=${body}`;
+    actions.append(link("Show this to someone I trust", href, false));
+  } else if (card.do_now.length) {
+    actions.append(button("Copy this card", true, copyCard));
+    if (draft && !draft.ok) $("share-note").textContent = draft.reason;
+  }
+  for (const s of card.sources) actions.append(link(s.label, s.url, true));
+}
+
+async function copyCard() {
+  try { await navigator.clipboard.writeText(cardText()); $("share-note").textContent = "Card copied. Paste it to someone you trust."; }
+  catch (e) { $("share-note").textContent = "This browser would not let me copy. Select the card and copy it by hand."; }
+}
+
+async function runChecks(kind) {
+  const buttons = $("card-actions").querySelectorAll("button");
+  buttons.forEach((b) => (b.disabled = true));
+  try {
+    const items = kind === "phone" ? currentCase.phones : currentCase.mails;
+    for (const item of items) {
+      const r = kind === "phone"
+        ? await door("POST", "/check/phone", { number: item })
+        : await door("POST", "/check/mail", { address: item });
+      checks.push(`${kind === "phone" ? r.number : r.address}: ${r.lines.join(" ")}`);
+    }
+  } catch (e) {
+    checks.push(`The check did not run. ${e.message}`);
+  }
+  render();
+}
+const runPhone = () => runChecks("phone");
+const runMail = () => runChecks("mail");
+
+$("read-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("read-error").textContent = "";
+  $("read-btn").disabled = true;
+  try {
+    current = await door("POST", "/message", { text: $("text").value, who: $("who").value });
+    if (current.status === "error") throw new Error(current.message);
+    currentCase = await door("GET", "/case/" + encodeURIComponent(current.who));
+    checks = [];
+    render();
+  } catch (e) {
+    $("read-error").textContent = e.message;
+  } finally {
+    $("read-btn").disabled = false;
+  }
+});
+
+$("trust-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const s = await door("POST", "/engagement", { tier: $("tier").value, trusted_contact: $("trusted").value });
+    $("trust-status").textContent = `Saved. She watches ${s.tier}. ${s.trusted_contact_set ? "Someone you trust is named." : "No one you trust is named yet."} She never sends anything on her own.`;
+  } catch (e) {
+    $("trust-status").textContent = e.message;
+  }
+});
+
+$("key-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await door("POST", "/keys", { twilio_account_sid: $("sid").value, twilio_auth_token: $("token").value });
+    $("sid").value = ""; $("token").value = "";
+    $("key-status").textContent = r.twilio_seated ? "Held in memory for this run. Number checks can run." : "No key held. Number checks will say not checked.";
+  } catch (e) {
+    $("key-status").textContent = e.message;
+  }
+});
+
+(async () => {
+  try {
+    const [h, id, eng] = await Promise.all([door("GET", "/health"), door("GET", "/identity"), door("GET", "/engagement")]);
+    $("alive").textContent = `${h.being} is ${h.status}. Version ${id.version}.`;
+    $("promise").textContent = id.promise;
+    $("tier").value = eng.tier;
+    $("trust-status").textContent = eng.trusted_contact_set ? "Someone you trust is named." : "No one you trust is named yet.";
+  } catch (e) {
+    $("alive").textContent = `Her door did not answer: ${e.message}`;
+    $("alive").className = "status err";
+  }
+})();
+</script>
+</body>
+</html>
